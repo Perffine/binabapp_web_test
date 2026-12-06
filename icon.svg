@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- Same as the Android icon: two waves, slightly out of step, one per ear. -->
+  <rect width="108" height="108" fill="#fff"/>
+  <g fill="none" stroke="#000" stroke-width="4.5" stroke-linecap="round">
+    <path d="M30,48 Q36,34 42,48 T54,48 T66,48 T78,48"/>
+    <path d="M30,62 Q37,48 44,62 T58,62 T72,62 T78,58"/>
+  </g>
+</svg>

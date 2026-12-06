@@ -1,0 +1,186 @@
+/* Black on white (white on black in dark mode), like the sketch and the Android app. */
+:root {
+  --ink: #000;
+  --paper: #fff;
+  --dim: rgba(0, 0, 0, 0.2);
+  --error: #c62828;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #fff;
+    --paper: #000;
+    --dim: rgba(255, 255, 255, 0.25);
+    --error: #ef5350;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+h1 { font-size: 40px; font-weight: 400; margin: 0; }
+h2 { font-size: 30px; font-weight: 400; margin: 28px 0 12px; }
+.sub { margin: 4px 0 20px; font-size: 15px; }
+
+button { font: inherit; color: var(--ink); cursor: pointer; }
+
+.box {
+  font-size: 22px;
+  background: transparent;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  padding: 10px 0;
+  width: 96px;
+}
+.box.on { background: var(--ink); color: var(--paper); }
+.box:disabled { opacity: 0.35; cursor: default; }
+
+.message { border: 2px solid var(--ink); padding: 10px 12px; }
+
+/* Label | slider | value */
+.slider {
+  display: grid;
+  grid-template-columns: 64px 1fr 84px;
+  align-items: center;
+  min-height: 52px;
+}
+.slider label { font-size: 24px; }
+
+.value {
+  font-size: 16px;
+  text-align: right;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  padding: 12px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  margin: -8px 84px 0 64px;
+  font-size: 13px;
+}
+
+.choices { display: flex; gap: 6px; margin-bottom: 8px; }
+.choices button {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: min(14px, 3.6vw);
+  padding: 13px 2px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.choices button[aria-checked="true"] { background: var(--ink); color: var(--paper); }
+
+/* Sliders: a rounded track filled up to the thumb, and a thin upright bar as the thumb (with a
+   wider invisible margin, so it's easy to grab with a finger). JS keeps --pos up to date. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  --pos: 50%;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--ink) var(--pos), var(--dim) var(--pos));
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 32px;
+  margin-top: -12px;
+  border: 0;
+  background: linear-gradient(to right, transparent 9px, var(--ink) 9px, var(--ink) 15px, transparent 15px);
+}
+input[type="range"]::-moz-range-track { height: 8px; border-radius: 4px; background: var(--dim); }
+input[type="range"]::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--ink); }
+input[type="range"]::-moz-range-thumb {
+  width: 24px;
+  height: 32px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(to right, transparent 9px, var(--ink) 9px, var(--ink) 15px, transparent 15px);
+}
+input[type="range"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+footer { margin-top: 36px; font-size: 13px; }
+footer p { margin: 8px 0; }
+footer .small { opacity: 0.6; }
+footer a { color: inherit; margin-left: 12px; }
+
+/* The box for typing an exact number */
+dialog {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 24px;
+  width: min(90vw, 360px);
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+dialog h2 { font-size: 24px; margin: 0 0 16px; }
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  padding: 0 14px;
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: 12px 0;
+  outline: none;
+}
+.field.error { border-color: var(--error); }
+.range { font-size: 14px; margin: 6px 14px 16px; }
+.range.error { color: var(--error); }
+.buttons { display: flex; gap: 8px; }
+.buttons .box { flex: 1; width: auto; }

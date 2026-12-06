@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Binabapp</title>
+  <meta name="description" content="A binaural beats playground: a tone and a noise, each with its own beat.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Binabapp">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>Binabapp</h1>
+    <button id="play" class="box" type="button" aria-pressed="false">play</button>
+  </header>
+  <p class="sub">headphones on</p>
+  <p id="message" class="message" role="alert" hidden></p>
+
+  <section>
+    <div class="slider" data-key="volume"><label>vol</label><input type="range" min="0" max="1" step="0.001"><button type="button" class="value"></button></div>
+    <div class="slider" data-key="mix"><label>mix</label><input type="range" min="0" max="1" step="0.001"><button type="button" class="value"></button></div>
+    <div class="ends"><span>tone</span><span>noise</span></div>
+  </section>
+
+  <section>
+    <h2>tone</h2>
+    <div class="choices" role="radiogroup" aria-label="tone waveform" data-key="waveform"></div>
+    <div class="slider" data-key="tonePitch"><label>pitch</label><input type="range" min="0" max="1" step="0.001"><button type="button" class="value"></button></div>
+    <div class="slider" data-key="toneBeat"><label>beat</label><input type="range" min="0" max="1" step="0.001"><button type="button" class="value"></button></div>
+  </section>
+
+  <section>
+    <h2>noise</h2>
+    <div class="choices" role="radiogroup" aria-label="noise type" data-key="noiseType"></div>
+    <div class="slider" data-key="noisePitch"><label>pitch</label><input type="range" min="0" max="1" step="0.001"><button type="button" class="value"></button></div>
+    <div class="slider" data-key="noiseWidth"><label>width</label><input type="range" min="0" max="1" step="0.001"><button type="button" class="value"></button></div>
+    <div class="slider" data-key="noiseBeat"><label>beat</label><input type="range" min="0" max="1" step="0.001"><button type="button" class="value"></button></div>
+  </section>
+
+  <footer>
+    <p id="install" hidden>To keep it on your iPhone: tap Share, then <b>Add to Home Screen</b>. It then works offline, like an app.</p>
+    <p>Tap a number to type an exact value. Your settings are remembered.</p>
+    <p class="small"><span id="version"></span><a id="feedback" hidden>send feedback</a></p>
+  </footer>
+</main>
+
+<dialog id="number">
+  <form method="dialog">
+    <h2 id="number-title"></h2>
+    <div class="field"><input id="number-input" autocomplete="off" enterkeyhint="done" aria-describedby="number-range"><span id="number-unit"></span></div>
+    <p id="number-range" class="range"></p>
+    <div class="buttons">
+      <button type="button" class="box" id="number-cancel">cancel</button>
+      <button type="submit" class="box on" id="number-set">set</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>
