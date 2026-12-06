@@ -5,11 +5,14 @@ import {
   STORAGE_KEY, Scales, Specs, beatText, decodeSettings, encodeSettings, hzText, percentText, plain, widthText,
 } from './model.js';
 
-const VERSION = '20261206.0348-b0f97ef+'; // stamped by publish.sh
+const VERSION = '20261206.1904-98821d7+'; // stamped by publish.sh
 const DEV = VERSION.startsWith('__');
 const FEEDBACK_URL = ''; // e.g. a mailto: link or a form; the footer link appears once this is set
 
 const $ = (selector, root = document) => root.querySelector(selector);
+
+// iPhones and iPads: only their Safari has navigator.standalone.
+const IPHONE = 'standalone' in navigator;
 
 // ---- Settings
 
@@ -35,7 +38,10 @@ function update(change) {
   const previous = params;
   params = { ...previous, ...change };
   audio.send(params);
-  if (params.playing !== previous.playing) keepScreenOn(params.playing);
+  if (params.playing !== previous.playing) {
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = params.playing ? 'playing' : 'paused';
+    if (IPHONE) keepScreenOn(params.playing);
+  }
   // Save every change except play/stop.
   if (encodeSettings(params) !== encodeSettings(previous)) saveSettings(params);
   render();
@@ -47,6 +53,10 @@ const audio = {
   ctx: null,
   node: null,
   ready: null,
+  /** The media the phone sees playing, so it keeps the sound going (see start). */
+  element: null,
+  /** iPhones only: the sound's way into the element. */
+  stream: null,
 
   send(p) {
     if (this.node) this.node.port.postMessage(p);
@@ -67,11 +77,42 @@ const audio = {
       if (!Context || !('audioWorklet' in Context.prototype)) {
         return Promise.reject(new Error('Web Audio worklets are not supported'));
       }
-      this.ctx = new Context({ latencyHint: 'playback' });
+      // Ask for a 0.1 s buffer. With 'playback', Brave on a Pixel 8 made the sound in 21 ms slices
+      // and dropped a few in the first second after play (clicks); with 0.1 s it dropped none, and
+      // the sound is no later than with 'playback' (about a quarter of a second either way).
+      try {
+        this.ctx = new Context({ latencyHint: 0.1 });
+      } catch {
+        this.ctx = new Context({ latencyHint: 'playback' }); // browsers that only take named hints
+      }
       // If the browser stops the sound (another app took over, a phone call), show it as stopped.
       this.ctx.onstatechange = () => {
         if (this.ctx.state !== 'running' && params.playing) update({ playing: false });
       };
+      // Phones pause a page's own sound when the screen goes off or another app comes up, but let
+      // media (music, podcasts) carry on, with play/stop in the notification and on the lock
+      // screen. So an <audio> element plays alongside, as the media the phone sees.
+      if (IPHONE && this.ctx.createMediaStreamDestination) {
+        // iPhones: the sound itself goes out through it, as a live stream. Reported to keep
+        // playing on a locked iPhone; untested here.
+        this.stream = this.ctx.createMediaStreamDestination();
+        this.element = new Audio();
+        this.element.srcObject = this.stream.stream;
+      } else {
+        // Elsewhere the sound goes out directly, and the element loops a silent recording.
+        // Android browsers don't count a live stream as media: no notification, and Android may
+        // close the browser with the screen off. (Measured in Brave on a Pixel 8.)
+        this.element = new Audio(silentRecording());
+        this.element.loop = true;
+      }
+      // The browser paused it (a call, another app playing): show it as stopped.
+      this.element.addEventListener('pause', () => {
+        if (params.playing) update({ playing: false });
+      });
+      // The browser carried on after a call: so does the sound.
+      this.element.addEventListener('play', () => {
+        if (!params.playing) setPlaying(true);
+      });
       this.ready = this.ctx.audioWorklet.addModule('synth.js').then(() => {
         this.node = new AudioWorkletNode(this.ctx, 'binabapp-synth', {
           numberOfInputs: 0,
@@ -80,18 +121,82 @@ const audio = {
         });
         // Once it has faded out after stop, pause the audio so it doesn't use battery.
         this.node.port.onmessage = (e) => {
-          if (e.data === 'idle' && !params.playing && this.ctx.state === 'running') this.ctx.suspend();
+          if (e.data !== 'idle' || params.playing) return;
+          if (this.ctx.state === 'running') this.ctx.suspend();
+          if (this.element && !this.element.paused) this.element.pause();
         };
-        this.node.connect(this.ctx.destination);
+        this.connect();
         this.node.port.postMessage(params);
       });
     }
-    return Promise.all([this.ctx.resume(), this.ready]);
+    const starting = [this.ctx.resume(), this.ready];
+    if (this.element) {
+      starting.push(
+        this.element.play().catch((err) => {
+          // This browser won't play the element: play the sound directly (it may stop with the
+          // screen).
+          console.warn('Playing without the <audio> element:', err);
+          this.element = null;
+          this.stream = null;
+          this.connect();
+        }),
+      );
+    }
+    return Promise.all(starting);
+  },
+
+  connect() {
+    if (!this.node) return;
+    this.node.disconnect();
+    this.node.connect(this.stream ?? this.ctx.destination);
   },
 };
 
-// ---- Keeping the screen on while playing (the sound stops if the phone locks)
+/** A 10 s silent WAV (Chrome only puts media of 5 s or more in the notification), as a blob URL. */
+function silentRecording() {
+  const rate = 8000;
+  const frames = rate * 10;
+  const wav = new DataView(new ArrayBuffer(44 + frames * 2)); // 16-bit mono; the samples stay 0
+  const text = (at, s) => [...s].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF');
+  wav.setUint32(4, 36 + frames * 2, true);
+  text(8, 'WAVEfmt ');
+  wav.setUint32(16, 16, true); // format chunk size
+  wav.setUint16(20, 1, true); // PCM
+  wav.setUint16(22, 1, true); // mono
+  wav.setUint32(24, rate, true);
+  wav.setUint32(28, rate * 2, true); // bytes per second
+  wav.setUint16(32, 2, true); // bytes per frame
+  wav.setUint16(34, 16, true); // bits per sample
+  text(36, 'data');
+  wav.setUint32(40, frames * 2, true);
+  return URL.createObjectURL(new Blob([wav.buffer], { type: 'audio/wav' }));
+}
 
+// ---- Play/stop from the notification, the lock screen and headset buttons
+
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: 'Binabapp',
+    artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }],
+  });
+  for (const [action, handler] of [
+    ['play', () => setPlaying(true)],
+    ['pause', () => setPlaying(false)],
+    ['stop', () => setPlaying(false)],
+  ]) {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler);
+    } catch {
+      // this browser doesn't know that action
+    }
+  }
+}
+
+// ---- Keeping the screen on while playing, on iPhones only
+//
+// Elsewhere the sound carries on with the screen off. iPhones should too (the <audio> element
+// above), but that's untested on a real one, so the screen stays on there for now.
 let wakeLock = null;
 
 async function keepScreenOn(on) {
@@ -112,7 +217,7 @@ async function keepScreenOn(on) {
 
 // The browser drops the wake lock when the page is hidden; take it again on return.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && params.playing) keepScreenOn(true);
+  if (IPHONE && document.visibilityState === 'visible' && params.playing) keepScreenOn(true);
 });
 
 // ---- Controls
@@ -137,8 +242,9 @@ function showMessage(text) {
   message.hidden = !text;
 }
 
-playButton.addEventListener('click', () => {
-  if (params.playing) {
+function setPlaying(on) {
+  if (on === params.playing) return;
+  if (!on) {
     update({ playing: false });
     return;
   }
@@ -149,7 +255,9 @@ playButton.addEventListener('click', () => {
     update({ playing: false });
     showMessage("Sorry, this browser can't play the sound. Try an up-to-date Safari, Chrome or Firefox.");
   });
-});
+}
+
+playButton.addEventListener('click', () => setPlaying(!params.playing));
 
 for (const row of document.querySelectorAll('.slider')) {
   const key = row.dataset.key;

@@ -1,6 +1,6 @@
 // Offline support: keeps a copy of the app on the device. publish.sh stamps a new version each
 // time, which makes the browser fetch the new files and drop the old copy.
-const VERSION = '20261206.0348-b0f97ef+';
+const VERSION = '20261206.1904-98821d7+';
 const CACHE = `binabapp-${VERSION}`;
 const FILES = [
   './',

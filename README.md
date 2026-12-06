@@ -10,7 +10,8 @@ This is a test version, here to get feedback. The main app is being built for An
 
 - **Use headphones.** Binaural beats only work when each ear hears its own sound.
 - Tap **play**. Tap any number to type an exact value. Your settings are remembered.
-- Keep the screen on while you listen. The sound stops if the phone locks or you switch apps.
+- The sound keeps playing with the screen off or while you use other apps. Play and stop are in the notification and on the lock screen.
+- **iPhone testers:** this is untested on iPhones so far. For now the screen stays on while it plays. Please lock the phone while it's playing and tell us whether the sound keeps going.
 
 ## Keep it on your phone
 
