@@ -4,6 +4,7 @@
   --paper: #fff;
   --dim: rgba(0, 0, 0, 0.2);
   --error: #c62828;
+  --circle: #ccc;
   color-scheme: light dark;
 }
 
@@ -13,6 +14,7 @@
     --paper: #000;
     --dim: rgba(255, 255, 255, 0.25);
     --error: #ef5350;
+    --circle: #333;
   }
 }
 
@@ -75,6 +77,11 @@ button { font: inherit; color: var(--ink); cursor: pointer; }
   min-height: 52px;
 }
 .slider label { font-size: 24px; }
+
+.value:disabled { text-decoration: none; cursor: default; }
+
+/* Moved by automation: greyed out, and it can't be slid or typed. */
+.slider.auto label, .slider.auto input, .slider.auto .value { opacity: 0.45; }
 
 .value {
   font-size: 16px;
@@ -143,6 +150,43 @@ input[type="range"]::-moz-range-thumb {
 }
 input[type="range"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
+.box.full { width: 100%; margin-top: 32px; }
+.box.wide { width: 120px; }
+
+/* ---- The automation screen */
+
+.clock-row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+.clock { font-size: 22px; font-variant-numeric: tabular-nums; }
+.label { font-size: 15px; margin: 0 0 4px; }
+.bottom-row { display: flex; justify-content: space-between; margin-top: 32px; }
+
+.graph { border: 3px solid var(--ink); padding: 10px 10px 2px 4px; }
+.graph-main { display: flex; gap: 4px; height: 170px; }
+.ylabels { width: 72px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; }
+.xlabel { display: flex; justify-content: flex-end; }
+.tap {
+  font-size: 15px;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  padding: 6px 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Vertical swipes still scroll the page; sideways drags move the circle. */
+.plot { position: relative; flex: 1; min-width: 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.plot .turn { position: absolute; left: 0; background: var(--paper); }
+.plot .turn.low { bottom: 3px; }
+.plot .turn.high { top: 3px; }
+.plot .frame { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.plot .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.plot .dashed { stroke-dasharray: 6 5; stroke-linecap: butt; }
+.plot .ink { fill: var(--ink); }
+.plot .paper { fill: var(--paper); }
+.plot .circle { fill: var(--circle); stroke: var(--ink); stroke-width: 2; }
+.plot .now { stroke: var(--ink); stroke-opacity: 0.3; stroke-width: 1; }
+
 footer { margin-top: 36px; font-size: 13px; }
 footer p { margin: 8px 0; }
 footer .small { opacity: 0.6; }
@@ -182,5 +226,6 @@ dialog h2 { font-size: 24px; margin: 0 0 16px; }
 .field.error { border-color: var(--error); }
 .range { font-size: 14px; margin: 6px 14px 16px; }
 .range.error { color: var(--error); }
+#confirm p { font-size: 17px; margin: 0 0 20px; }
 .buttons { display: flex; gap: 8px; }
 .buttons .box { flex: 1; width: auto; }

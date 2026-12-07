@@ -17,7 +17,7 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-<main>
+<main id="main-screen">
   <header class="top">
     <h1>Binabapp</h1>
     <button id="play" class="box" type="button" aria-pressed="false">play</button>
@@ -46,11 +46,27 @@
     <div class="slider" data-key="noiseBeat"><label>beat</label><input type="range" min="0" max="1" step="0.001"><button type="button" class="value"></button></div>
   </section>
 
+  <button id="open-automation" class="box full" type="button">automation</button>
+
   <footer>
     <p id="install" hidden>To keep it on your iPhone: tap Share, then <b>Add to Home Screen</b>. It then works offline, like an app.</p>
     <p>Tap a number to type an exact value. Your settings are remembered.</p>
     <p class="small"><span id="version"></span><a id="feedback" hidden>send feedback</a></p>
   </footer>
+</main>
+
+<main id="automation-screen" hidden>
+  <h1 class="top">automation</h1>
+  <div class="clock-row">
+    <span id="clock" class="clock">time: 0 s</span>
+    <button id="rewind" class="box wide" type="button">rewind</button>
+  </div>
+  <section class="automation" data-section="toneAuto" data-name="tone"></section>
+  <section class="automation" data-section="noiseAuto" data-name="noise"></section>
+  <div class="bottom-row">
+    <button id="automation-reset" class="box wide" type="button">reset</button>
+    <button id="automation-ok" class="box" type="button">ok</button>
+  </div>
 </main>
 
 <dialog id="number">
@@ -61,6 +77,17 @@
     <div class="buttons">
       <button type="button" class="box" id="number-cancel">cancel</button>
       <button type="submit" class="box on" id="number-set">set</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirm">
+  <form method="dialog">
+    <h2>reset automation?</h2>
+    <p>Tone and noise automation go back to how they started, off, and the time goes back to 0. Your other settings stay as they are.</p>
+    <div class="buttons">
+      <button type="button" class="box" id="confirm-cancel">cancel</button>
+      <button type="submit" class="box on" id="confirm-ok">reset</button>
     </div>
   </form>
 </dialog>

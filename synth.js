@@ -18,6 +18,74 @@ export const Limits = Object.freeze({
 export const WAVEFORMS = Object.freeze(['sine', 'triangle', 'square', 'saw', 'hoover']);
 export const NOISE_TYPES = Object.freeze(['white', 'pink', 'brown', 'waves']);
 
+// ---- Automation: moves a section's pitch or beat over time. A port of Automation.kt.
+
+/** Which setting a section's automation moves. */
+export const AUTO_TARGETS = Object.freeze(['off', 'pitch', 'beat']);
+
+/**
+ * The shape of a ramp over its time:
+ * up-down: from, to "to" at the turn point, back to "from" by the end; then over again.
+ * hold: from to "to" over the whole time, then stays at "to".
+ * repeat: from to "to" over the whole time, then jumps back to "from" and goes again.
+ */
+export const AUTO_SHAPES = Object.freeze(['up-down', 'hold', 'repeat']);
+
+export const AutoLimits = Object.freeze({ SECONDS_MIN: 1, SECONDS_MAX: 7200 });
+
+/** A ramp from `from` to `to` over `seconds`; `turn` (up-down only) is where it reaches `to`, 0..1. */
+const ramp = (from, to, shape = 'up-down') => Object.freeze({ from, to, seconds: 600, turn: 0.5, shape });
+
+const rampSeconds = (r) => clamp(+r.seconds || 0, AutoLimits.SECONDS_MIN, AutoLimits.SECONDS_MAX);
+
+/** How far along from `from` to `to` the ramp is after `t` seconds: 0 = from, 1 = to. */
+export function rampProgress(r, t) {
+  const total = rampSeconds(r);
+  const time = Math.max(0, t);
+  switch (r.shape) {
+    case 'hold':
+      return Math.min(1, time / total);
+    case 'repeat':
+      return (time % total) / total;
+    default: {
+      const u = time % total;
+      const top = clamp(+r.turn || 0, 0, 1) * total;
+      return u < top ? u / top : 1 - (u - top) / (total - top);
+    }
+  }
+}
+
+/**
+ * The value after `t` seconds. `musical` (pitch) moves in even musical steps, so each octave takes
+ * the same time; otherwise (beat) it moves in a straight line in Hz.
+ */
+export function rampValueAt(r, t, musical) {
+  const x = rampProgress(r, t);
+  const a = r.from;
+  const b = r.to;
+  return musical && a > 0 && b > 0 ? a * (b / a) ** x : a + (b - a) * x;
+}
+
+/** Where it is within the current pass, in seconds (for the moving marker). */
+export function rampPositionAt(r, t) {
+  const total = rampSeconds(r);
+  const time = Math.max(0, t);
+  return r.shape === 'hold' ? Math.min(time, total) : time % total;
+}
+
+/** The ramp an automation uses, or null when it's off. */
+export function activeRamp(a) {
+  if (a?.target === 'pitch') return a.pitch;
+  if (a?.target === 'beat') return a.beat;
+  return null;
+}
+
+/** The automated value after `t` seconds, or null when off. */
+export function automationValueAt(a, t) {
+  const r = activeRamp(a);
+  return r ? rampValueAt(r, t, a.target === 'pitch') : null;
+}
+
 /** Everything the listener controls, with its starting values. */
 export const DEFAULTS = Object.freeze({
   playing: false,
@@ -30,6 +98,10 @@ export const DEFAULTS = Object.freeze({
   noisePitch: 200, // Hz: centre of the band-pass filter
   noiseWidth: 2, // octaves; Limits.WIDTH_FULL means unfiltered
   noiseBeat: 6, // separate from the tone beat
+  // Moves the tone's or the noise's pitch or beat over time, overriding its slider while on. Each
+  // keeps a ramp for pitch and one for beat. Like the sketch: beat between 2 and 10 Hz over 10 min.
+  toneAuto: Object.freeze({ target: 'off', pitch: ramp(200, 400), beat: ramp(2, 10) }),
+  noiseAuto: Object.freeze({ target: 'off', pitch: ramp(200, 800), beat: ramp(2, 10, 'hold') }),
 });
 
 const TWO_PI = 2 * Math.PI;
@@ -361,6 +433,9 @@ export class SynthEngine {
   constructor(sampleRate = 48000, seed = 0x5eed) {
     this.sampleRate = sampleRate;
     this.params = { ...DEFAULTS };
+    // The automation clock: seconds played so far. It only runs while playing, so stopping pauses
+    // the automation and playing carries on from there.
+    this.clock = 0;
     this.rng = new Rng(seed);
     const fs = sampleRate;
 
@@ -393,6 +468,11 @@ export class SynthEngine {
     this.snapTo(this.params);
   }
 
+  /** Moves the automation clock (rewind, or back to a saved place). */
+  seekAutomation(seconds) {
+    this.clock = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  }
+
   /** True once playback is off and the fade-out has finished. */
   get isIdle() {
     return !this.params.playing && this.fade === 0;
@@ -418,6 +498,27 @@ export class SynthEngine {
     this.tToneGain = Math.cos(m);
     this.tNoiseGain = Math.sin(m);
     this.tBypass = p.noiseWidth >= Limits.WIDTH_FULL - 1e-3 ? 1 : 0;
+    this.applyAutomation(p);
+  }
+
+  /** While a section's automation is on, its ramp sets the pitch or beat instead of the slider. */
+  applyAutomation(p) {
+    const tone = automationValueAt(p.toneAuto, this.clock);
+    if (Number.isFinite(tone)) {
+      if (p.toneAuto.target === 'pitch') {
+        this.tLogTonePitch = Math.log(clamp(tone, Limits.TONE_PITCH_MIN, Limits.TONE_PITCH_MAX));
+      } else {
+        this.tToneBeat = clamp(tone, 0, Limits.BEAT_MAX);
+      }
+    }
+    const noise = automationValueAt(p.noiseAuto, this.clock);
+    if (Number.isFinite(noise)) {
+      if (p.noiseAuto.target === 'pitch') {
+        this.tLogNoisePitch = Math.log(clamp(noise, Limits.NOISE_PITCH_MIN, Limits.NOISE_PITCH_MAX));
+      } else {
+        this.tNoiseBeat = clamp(noise, 0, Limits.BEAT_MAX);
+      }
+    }
   }
 
   snapTo(p) {
@@ -547,6 +648,7 @@ export class SynthEngine {
       left[start + i] = softClip((toneL * tg + shifter.left * ng) * gain);
       right[start + i] = softClip((toneR * tg + shifter.right * ng) * gain);
     }
+    if (p.playing) this.clock += n / fs;
   }
 
   advance(phases, dt) {
@@ -583,6 +685,13 @@ export class SynthEngine {
 }
 
 // ---- The AudioWorklet side. Skipped outside a worklet (the main page and the tests).
+//
+// Page to worklet: { params } (new settings) or { seek, id } (move the automation clock).
+// Worklet to page: { clock, id, idle }: where the automation is, a few times a second while it
+// moves; `id` is the last seek applied, so the page can ignore reports from before a seek; `idle`
+// says it has faded out after stop, so the page can pause the audio.
+
+const REPORT_SECONDS = 0.05;
 
 if (typeof AudioWorkletProcessor !== 'undefined') {
   class SynthProcessor extends AudioWorkletProcessor {
@@ -590,8 +699,16 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
       super();
       this.engine = new SynthEngine(sampleRate);
       this.wasIdle = true;
+      this.seekId = 0;
+      this.sinceReport = 0;
+      this.reported = 0;
       this.port.onmessage = (e) => {
-        this.engine.params = e.data;
+        const m = e.data;
+        if (m.params) this.engine.params = m.params;
+        if (typeof m.seek === 'number') {
+          this.engine.seekAutomation(m.seek);
+          this.seekId = m.id;
+        }
       };
     }
 
@@ -599,10 +716,18 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
       const out = outputs[0];
       const left = out[0];
       const right = out[1] || out[0];
-      this.engine.render(left, right, left.length);
-      const idle = this.engine.isIdle;
-      if (idle && !this.wasIdle) this.port.postMessage('idle'); // the page can pause the audio now
+      const engine = this.engine;
+      engine.render(left, right, left.length);
+      const idle = engine.isIdle;
+      const goneIdle = idle && !this.wasIdle;
       this.wasIdle = idle;
+      this.sinceReport += left.length;
+      const moved = engine.clock !== this.reported;
+      if (goneIdle || (moved && this.sinceReport >= REPORT_SECONDS * sampleRate)) {
+        this.port.postMessage({ clock: engine.clock, id: this.seekId, idle: goneIdle });
+        this.reported = engine.clock;
+        this.sinceReport = 0;
+      }
       return true;
     }
   }

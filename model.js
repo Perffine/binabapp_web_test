@@ -1,7 +1,7 @@
 // Sliders, typed numbers, how values are shown, and saved settings. No page or audio code here,
 // so the tests can load it. Ports of the Android app's Scales.kt, Numbers.kt and SettingsCodec.kt.
 
-import { DEFAULTS, Limits, NOISE_TYPES, WAVEFORMS } from './synth.js';
+import { AUTO_SHAPES, AUTO_TARGETS, AutoLimits, DEFAULTS, Limits, NOISE_TYPES, WAVEFORMS } from './synth.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const roundTenth = (v) => Math.round(v * 10) / 10;
@@ -42,6 +42,7 @@ export function plain(v, maxDecimals) {
 }
 
 export const hzText = (v) => `${plain(v, 1)} Hz`;
+export const secondsText = (v) => `${plain(v, 0)} s`;
 
 /** One decimal place, or two when typed that precisely: 6.0, 7.83. */
 export function beatText(v) {
@@ -84,7 +85,14 @@ export const Specs = {
   noisePitch: new NumberSpec('noise pitch', 'Hz', Limits.NOISE_PITCH_MIN, Limits.NOISE_PITCH_MAX, 1),
   noiseWidth: new NumberSpec('noise width', 'oct', Limits.WIDTH_MIN, Limits.WIDTH_FULL, 1, `${Limits.WIDTH_FULL} is full`),
   noiseBeat: new NumberSpec('noise beat', 'Hz', 0, Limits.BEAT_MAX, 2),
+  /** An automation's length. */
+  autoSeconds: new NumberSpec('time', 's', AutoLimits.SECONDS_MIN, AutoLimits.SECONDS_MAX, 0),
+  /** When an up-down automation turns, within its `seconds`. */
+  autoTurn: (seconds) => new NumberSpec('turn at', 's', 0, seconds, 0),
 };
+
+/** The same spec under another title, e.g. a ramp's "from". */
+export const retitled = (spec, title) => new NumberSpec(title, spec.unit, spec.min, spec.max, spec.decimals, spec.note);
 
 // ---- Saved settings
 //
@@ -107,11 +115,30 @@ export function decodeSettings(text) {
   } catch {
     // unreadable: use the defaults
   }
-  const number = (key, min, max) => {
-    const v = stored[key];
-    return typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : DEFAULTS[key];
+  const numberIn = (from, key, fallback, min, max) => {
+    const v = from?.[key];
+    return typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : fallback;
   };
-  const oneOf = (key, options) => (options.includes(stored[key]) ? stored[key] : DEFAULTS[key]);
+  const oneOfIn = (from, key, fallback, options) => (options.includes(from?.[key]) ? from[key] : fallback);
+  const number = (key, min, max) => numberIn(stored, key, DEFAULTS[key], min, max);
+  const oneOf = (key, options) => oneOfIn(stored, key, DEFAULTS[key], options);
+  const object = (v) => (v && typeof v === 'object' ? v : {});
+  const ramp = (from, fallback, min, max) => ({
+    from: numberIn(from, 'from', fallback.from, min, max),
+    to: numberIn(from, 'to', fallback.to, min, max),
+    seconds: numberIn(from, 'seconds', fallback.seconds, AutoLimits.SECONDS_MIN, AutoLimits.SECONDS_MAX),
+    turn: numberIn(from, 'turn', fallback.turn, 0, 1),
+    shape: oneOfIn(from, 'shape', fallback.shape, AUTO_SHAPES),
+  });
+  const automation = (key, pitchMin, pitchMax) => {
+    const a = object(stored[key]);
+    const d = DEFAULTS[key];
+    return {
+      target: oneOfIn(a, 'target', d.target, AUTO_TARGETS),
+      pitch: ramp(object(a.pitch), d.pitch, pitchMin, pitchMax),
+      beat: ramp(object(a.beat), d.beat, 0, Limits.BEAT_MAX),
+    };
+  };
   return {
     playing: false,
     volume: number('volume', 0, 1),
@@ -123,5 +150,18 @@ export function decodeSettings(text) {
     noisePitch: number('noisePitch', Limits.NOISE_PITCH_MIN, Limits.NOISE_PITCH_MAX),
     noiseWidth: number('noiseWidth', Limits.WIDTH_MIN, Limits.WIDTH_FULL),
     noiseBeat: number('noiseBeat', 0, Limits.BEAT_MAX),
+    toneAuto: automation('toneAuto', Limits.TONE_PITCH_MIN, Limits.TONE_PITCH_MAX),
+    noiseAuto: automation('noiseAuto', Limits.NOISE_PITCH_MIN, Limits.NOISE_PITCH_MAX),
   };
+}
+
+// Where the automation is, in seconds. Saved apart from the settings: it changes as it plays.
+
+export const AUTO_SECONDS_KEY = 'binabapp.automationSeconds';
+
+export const encodeAutomationSeconds = (seconds) => String(seconds);
+
+export function decodeAutomationSeconds(text) {
+  const v = Number(text ?? '');
+  return text != null && text !== '' && Number.isFinite(v) && v >= 0 ? v : 0;
 }
